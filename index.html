@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>モアレ模様ジェネレータ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  html, body { height: 100%; margin: 0; background: #f8f8f8; color: #111; font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; overflow: hidden; }
+  #stage { display: block; background: #ffffff; cursor: grab; touch-action: none; }
+  #stage:active { cursor: grabbing; }
+  .panel { backdrop-filter: blur(10px); background: rgba(255, 255, 255, 0.86); border: 1px solid rgba(0, 0, 0, 0.12); color: #111; }
+  .panel-dark { backdrop-filter: blur(10px); background: rgba(15, 15, 20, 0.85); border: 1px solid rgba(255, 255, 255, 0.08); color: #fafafa; }
+  input[type=range] { accent-color: #ec4899; }
+  .badge { font-variant-numeric: tabular-nums; }
+  .pill { transition: all .15s; }
+  .pill-active { box-shadow: 0 0 0 2px #ec4899 inset, 0 0 10px rgba(236,72,153,.4); }
+</style>
+</head>
+<body>
+<div class="relative w-screen h-screen">
+  <svg id="stage" aria-label="モアレ模様ステージ"></svg>
+
+  <header class="panel-dark absolute top-3 left-3 right-3 md:right-auto rounded-xl px-4 py-2 flex items-center gap-3 z-20">
+    <h1 class="text-base md:text-lg font-semibold">モアレ模様ジェネレータ</h1>
+    <span id="info" class="text-xs text-pink-300 badge hidden md:inline" aria-live="polite">ドラッグで上層移動</span>
+  </header>
+
+  <aside class="panel-dark absolute bottom-3 left-3 right-3 md:right-auto md:top-20 md:bottom-3 md:w-80 rounded-xl p-4 z-20 overflow-auto" aria-label="操作パネル">
+    <div class="space-y-3 text-xs">
+
+      <!-- Bottom layer -->
+      <fieldset class="rounded-lg border border-white/15 p-3 space-y-2">
+        <legend class="px-2 text-pink-300 font-semibold">下層レイヤ</legend>
+        <div>
+          <div class="mb-1">パターン</div>
+          <div class="grid grid-cols-3 gap-1" id="bottomPat">
+            <button data-pat="lines"   data-layer="bottom" class="pill rounded-md bg-slate-700/70 hover:bg-pink-700 py-1.5">平行線</button>
+            <button data-pat="circles" data-layer="bottom" class="pill rounded-md bg-slate-700/70 hover:bg-pink-700 py-1.5">同心円</button>
+            <button data-pat="checker" data-layer="bottom" class="pill rounded-md bg-slate-700/70 hover:bg-pink-700 py-1.5">格子</button>
+          </div>
+        </div>
+        <label class="flex justify-between"><span>密度</span><span id="bDensityVal" class="text-pink-300 badge">8</span></label>
+        <input id="bDensity" type="range" min="2" max="30" step="1" value="8" class="w-full" aria-label="下層密度">
+        <label class="flex justify-between"><span>角度</span><span id="bAngleVal" class="text-pink-300 badge">0°</span></label>
+        <input id="bAngle" type="range" min="0" max="180" step="1" value="0" class="w-full" aria-label="下層角度">
+        <div class="flex items-center gap-2">
+          <label for="bColor">色</label>
+          <input id="bColor" type="color" value="#111111" class="h-6 w-16 rounded" aria-label="下層色">
+        </div>
+      </fieldset>
+
+      <!-- Top layer -->
+      <fieldset class="rounded-lg border border-white/15 p-3 space-y-2">
+        <legend class="px-2 text-cyan-300 font-semibold">上層レイヤ（操作対象）</legend>
+        <div>
+          <div class="mb-1">パターン</div>
+          <div class="grid grid-cols-3 gap-1" id="topPat">
+            <button data-pat="lines"   data-layer="top" class="pill rounded-md bg-slate-700/70 hover:bg-cyan-700 py-1.5">平行線</button>
+            <button data-pat="circles" data-layer="top" class="pill rounded-md bg-slate-700/70 hover:bg-cyan-700 py-1.5">同心円</button>
+            <button data-pat="checker" data-layer="top" class="pill rounded-md bg-slate-700/70 hover:bg-cyan-700 py-1.5">格子</button>
+          </div>
+        </div>
+        <label class="flex justify-between"><span>密度</span><span id="tDensityVal" class="text-cyan-300 badge">9</span></label>
+        <input id="tDensity" type="range" min="2" max="30" step="1" value="9" class="w-full" aria-label="上層密度">
+        <label class="flex justify-between"><span>角度</span><span id="tAngleVal" class="text-cyan-300 badge">5°</span></label>
+        <input id="tAngle" type="range" min="0" max="180" step="1" value="5" class="w-full" aria-label="上層角度">
+        <div class="flex items-center gap-2">
+          <label for="tColor">色</label>
+          <input id="tColor" type="color" value="#ec4899" class="h-6 w-16 rounded" aria-label="上層色">
+        </div>
+      </fieldset>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="reset" class="pill rounded-lg bg-slate-700 hover:bg-slate-600 py-2 text-xs font-medium" aria-label="位置リセット">⟲ 位置リセット</button>
+        <button id="export" class="pill rounded-lg bg-emerald-700 hover:bg-emerald-600 py-2 text-xs font-medium" aria-label="SVGスクショ保存">SVG 保存</button>
+      </div>
+      <p class="text-cyan-200/70">ステージドラッグ: 上層移動 / ホイール: 上層回転</p>
+    </div>
+  </aside>
+</div>
+
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  const layers = {
+    bottom: { pattern: 'lines',   density: 8, angle: 0,  color: '#111111', offsetX: 0, offsetY: 0 },
+    top:    { pattern: 'circles', density: 9, angle: 5,  color: '#ec4899', offsetX: 0, offsetY: 0 }
+  };
+
+  let W = 0, H = 0;
+
+  function makePattern(layer, id, opacity) {
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('id', id);
+    const cx = W / 2 + layer.offsetX;
+    const cy = H / 2 + layer.offsetY;
+    g.setAttribute('opacity', opacity);
+
+    if (layer.pattern === 'lines') {
+      // pitch = bigger gap with low density; density 2..30 -> spacing
+      const spacing = Math.max(4, 80 / layer.density);
+      const halfDiag = Math.hypot(W, H);
+      const n = Math.ceil(halfDiag * 2 / spacing) + 4;
+      const start = -n / 2;
+      const rot = layer.angle;
+      g.setAttribute('transform', `translate(${cx} ${cy}) rotate(${rot})`);
+      for (let i=start; i<-start; i++) {
+        const ln = document.createElementNS(SVG_NS, 'line');
+        const y = i * spacing;
+        ln.setAttribute('x1', -halfDiag); ln.setAttribute('y1', y);
+        ln.setAttribute('x2',  halfDiag); ln.setAttribute('y2', y);
+        ln.setAttribute('stroke', layer.color);
+        ln.setAttribute('stroke-width', 1.4);
+        g.appendChild(ln);
+      }
+    } else if (layer.pattern === 'circles') {
+      const spacing = Math.max(4, 60 / layer.density);
+      const maxR = Math.hypot(W, H) * 0.7;
+      g.setAttribute('transform', `translate(${cx} ${cy}) rotate(${layer.angle})`);
+      for (let r=spacing; r<maxR; r+=spacing) {
+        const c = document.createElementNS(SVG_NS, 'circle');
+        c.setAttribute('cx', 0); c.setAttribute('cy', 0);
+        c.setAttribute('r', r);
+        c.setAttribute('fill', 'none');
+        c.setAttribute('stroke', layer.color);
+        c.setAttribute('stroke-width', 1.4);
+        g.appendChild(c);
+      }
+    } else if (layer.pattern === 'checker') {
+      const size = Math.max(4, 50 / layer.density);
+      g.setAttribute('transform', `translate(${cx} ${cy}) rotate(${layer.angle})`);
+      const halfDiag = Math.hypot(W, H);
+      const n = Math.ceil(halfDiag * 2 / size) + 4;
+      const start = -n / 2;
+      for (let i=start; i<-start; i++) {
+        for (let j=start; j<-start; j++) {
+          if ((i + j) % 2 === 0) continue;
+          const rect = document.createElementNS(SVG_NS, 'rect');
+          rect.setAttribute('x', i * size);
+          rect.setAttribute('y', j * size);
+          rect.setAttribute('width', size);
+          rect.setAttribute('height', size);
+          rect.setAttribute('fill', layer.color);
+          g.appendChild(rect);
+        }
+      }
+    }
+    return g;
+  }
+
+  function render() {
+    while (stage.firstChild) stage.removeChild(stage.firstChild);
+    stage.setAttribute('width', W);
+    stage.setAttribute('height', H);
+    stage.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    // bottom solid background ensures white base
+    const bg = document.createElementNS(SVG_NS, 'rect');
+    bg.setAttribute('x', 0); bg.setAttribute('y', 0);
+    bg.setAttribute('width', W); bg.setAttribute('height', H);
+    bg.setAttribute('fill', '#ffffff');
+    stage.appendChild(bg);
+
+    stage.appendChild(makePattern(layers.bottom, 'layer-bottom', 1.0));
+    // multiply blend on top for richer moire
+    const topG = makePattern(layers.top, 'layer-top', 0.85);
+    topG.setAttribute('style', 'mix-blend-mode: multiply');
+    stage.appendChild(topG);
+  }
+
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    render();
+  }
+
+  // Layer pattern button wiring
+  function bindPatternButtons() {
+    document.querySelectorAll('[data-pat]').forEach(b => {
+      b.addEventListener('click', () => {
+        const lyr = b.dataset.layer;
+        const wrap = lyr === 'bottom' ? '#bottomPat' : '#topPat';
+        document.querySelectorAll(`${wrap} button`).forEach(x => x.classList.remove('pill-active'));
+        b.classList.add('pill-active');
+        layers[lyr].pattern = b.dataset.pat;
+        render();
+      });
+    });
+    // initial active states
+    document.querySelector('#bottomPat button[data-pat="lines"]').classList.add('pill-active');
+    document.querySelector('#topPat button[data-pat="circles"]').classList.add('pill-active');
+  }
+  bindPatternButtons();
+
+  function bindRange(id, layer, prop, badgeId, suffix='') {
+    const el = document.getElementById(id);
+    const badge = document.getElementById(badgeId);
+    el.addEventListener('input', () => {
+      layers[layer][prop] = +el.value;
+      badge.textContent = el.value + suffix;
+      render();
+    });
+  }
+  bindRange('bDensity', 'bottom', 'density', 'bDensityVal');
+  bindRange('bAngle',   'bottom', 'angle',   'bAngleVal', '°');
+  bindRange('tDensity', 'top',    'density', 'tDensityVal');
+  bindRange('tAngle',   'top',    'angle',   'tAngleVal', '°');
+
+  document.getElementById('bColor').addEventListener('input', e => { layers.bottom.color = e.target.value; render(); });
+  document.getElementById('tColor').addEventListener('input', e => { layers.top.color = e.target.value; render(); });
+
+  // Drag top layer
+  let dragging = false;
+  let lastX = 0, lastY = 0;
+  function pointerStart(x, y) { dragging = true; lastX = x; lastY = y; }
+  function pointerMove(x, y) {
+    if (!dragging) return;
+    layers.top.offsetX += (x - lastX);
+    layers.top.offsetY += (y - lastY);
+    lastX = x; lastY = y;
+    render();
+  }
+  function pointerEnd() { dragging = false; }
+
+  stage.addEventListener('mousedown', e => pointerStart(e.clientX, e.clientY));
+  window.addEventListener('mousemove', e => pointerMove(e.clientX, e.clientY));
+  window.addEventListener('mouseup', pointerEnd);
+  stage.addEventListener('touchstart', e => { const t = e.touches[0]; pointerStart(t.clientX, t.clientY); }, { passive: true });
+  stage.addEventListener('touchmove', e => {
+    if (e.touches.length === 1) { const t = e.touches[0]; pointerMove(t.clientX, t.clientY); e.preventDefault(); }
+  }, { passive: false });
+  window.addEventListener('touchend', pointerEnd);
+
+  // wheel = rotate top
+  stage.addEventListener('wheel', e => {
+    e.preventDefault();
+    layers.top.angle = (layers.top.angle + (e.deltaY > 0 ? 1 : -1) + 180) % 180;
+    document.getElementById('tAngle').value = layers.top.angle;
+    document.getElementById('tAngleVal').textContent = layers.top.angle.toFixed(0) + '°';
+    render();
+  }, { passive: false });
+
+  document.getElementById('reset').onclick = () => {
+    layers.top.offsetX = 0; layers.top.offsetY = 0;
+    render();
+  };
+  document.getElementById('export').onclick = () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${stage.innerHTML}</svg>`;
+    const blob = new Blob([svg], { type: 'image/svg+xml' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `moire_${Date.now()}.svg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  window.addEventListener('resize', resize);
+  resize();
+})();
+</script>
+</body>
+</html>
